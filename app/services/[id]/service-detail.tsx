@@ -5,7 +5,9 @@ import { useState } from "react";
 import { Icon, icons } from "../../icons";
 import TypeIcon from "../../type-icon";
 import { CHANGESETS } from "../../changesets";
+import { stateMeta, stateOf, type CsState } from "../../cs-state";
 import ContextPicker from "../../context-picker";
+import InstancesModal from "./instances-modal";
 import InfraModal from "../../infra-modal";
 import { useDbInstances, useServices, type Infra, type MigrationType, type Service } from "../../store";
 
@@ -19,6 +21,8 @@ export default function ServiceDetail({ id }: { id: string }) {
   const { services, hydrated } = useServices();
   const [tab, setTab] = useState<Tab>("Summary");
   const service = services.find((s) => s.id === id);
+  const unconfigured = service?.configured === false;
+  const tabNow: Tab = unconfigured ? "Configuration" : tab;
 
   if (!service) {
     return (
@@ -49,7 +53,7 @@ export default function ServiceDetail({ id }: { id: string }) {
                 <div className="text-[14px] font-semibold text-[#0b0b0d]">{service.name}</div>
                 <div className="text-[12px] text-muted">Id: {service.id}</div>
               </div>
-              {service.type !== "Kubernetes" && (
+              {!unconfigured && service.type !== "Kubernetes" && (
                 <span className="ml-2 rounded bg-white px-2 py-0.5 text-[11px] font-medium text-[#4a4c63]">{service.type === "DBOps Service" ? "DBOps Service · Deployment Type: Schema" : service.type}</span>
               )}
             </div>
@@ -66,17 +70,18 @@ export default function ServiceDetail({ id }: { id: string }) {
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`-mb-px border-b-2 px-1 ${tab === t ? "border-primary font-semibold text-[#0b0b0d]" : "border-transparent text-[#22222a]"}`}
+            disabled={unconfigured && t !== "Configuration"}
+            className={`-mb-px border-b-2 px-1 disabled:opacity-40 ${tabNow === t ? "border-primary font-semibold text-[#0b0b0d]" : "border-transparent text-[#22222a]"}`}
           >
             {t}
           </button>
         ))}
       </div>
 
-      {tab === "Summary" && <Summary service={service} />}
-      {tab === "Metrics" && <Metrics service={service} />}
-      {tab === "Configuration" && (service.type === "DBOps Service" ? <DbConfig key={service.modifiedAt} service={service} /> : <AppConfig service={service} />)}
-      {tab === "Referenced by" && <ReferencedBy service={service} />}
+      {tabNow === "Summary" && <Summary service={service} />}
+      {tabNow === "Metrics" && <Metrics service={service} />}
+      {tabNow === "Configuration" && (unconfigured ? <FirstConfig key={service.id} service={service} /> : service.type === "DBOps Service" ? <DbConfig key={service.modifiedAt} service={service} /> : <AppConfig service={service} />)}
+      {tabNow === "Referenced by" && <ReferencedBy service={service} />}
     </div>
   );
 }
@@ -96,6 +101,7 @@ function Summary({ service }: { service: Service }) {
   const instances = useDbInstances();
   const { services, environments } = useServices();
   const [detail, setDetail] = useState<number | null>(null);
+  const [inst, setInst] = useState<{ focus?: string } | null>(null);
   // Combined CD + DBOps update: app service -> env/infra, schema service -> DB instance
   const appSvc = isDb ? services.find((x) => x.id === assoc) : service;
   const dbSvc = isDb ? service : services.find((x) => x.type === "DBOps Service" && x.associatedService === service.id);
@@ -106,7 +112,7 @@ function Summary({ service }: { service: Service }) {
   const pairs = (
     <>
       {appSvc && <div className="flex items-center gap-2"><span className="text-muted">⚙</span>{appSvc.name}<span className="text-muted">→</span>{env?.name ?? "production"}</div>}
-      {dbSvc && <div className="mt-1 flex items-center gap-2"><Icon className="size-3.5 text-muted">{icons.database}</Icon>{dbSvc.name}<span className="text-muted">→</span>{dbi?.name ?? "no DB instance"}</div>}
+      {dbSvc && <div className="mt-1 flex items-center gap-2"><Icon className="size-3.5 text-muted">{icons.database}</Icon>{dbSvc.name}<span className="text-muted">→</span>{dbi ? <button onClick={() => setInst({ focus: `${dbi.envId}/${dbi.id}` })} className="text-link underline">{dbi.name}</button> : "no DB instance"}</div>}
     </>
   );
   return (
@@ -131,7 +137,7 @@ function Summary({ service }: { service: Service }) {
           <div className="text-[14px] text-muted">{isDb ? instances[0]?.name ?? "No DB instance" : "production"}</div>
           <div className="mt-2 text-[15px] font-medium">Project <span className="ml-1 rounded-full bg-[#ece6ff] px-2 py-0.5 text-[10px] text-[#6938ef]">Prod</span></div>
           <div className="mt-2">Last deployed 2 hours ago</div>
-          <div className="mt-2 text-[11px] text-link">{isDb ? `${instances.length} DB Instances` : "2 Instances"}</div>
+          <button onClick={() => setInst({})} className="mt-2 block text-[11px] text-link underline">{isDb ? `${instances.length} DB Instances` : "2 Instances"}</button>
           <div className="mt-5">{isDb ? `${service.migrationType} · ${service.schemaFile || "-"}` : "-"}</div>
           {assoc && isDb && <div className="mt-2 text-[12px] text-muted">App service: {assoc}</div>}
         </div>
@@ -150,7 +156,7 @@ function Summary({ service }: { service: Service }) {
         <div className="mt-3 flex flex-col gap-2">
           {runs.map((r) => (
             <div key={r.id} className="grid grid-cols-[1.2fr_1fr_1.6fr_1.4fr_.7fr_.9fr] items-center rounded bg-white px-4 py-4 text-[12px] shadow-[0_1px_4px_rgba(40,41,61,0.12)]">
-              <div><div className="text-[14px] font-semibold text-link">Reset Demo</div><div className="text-muted">Execution Id: {r.id}</div></div>
+              <div><Link href={`/executions/${r.id}`} className="text-[14px] font-semibold text-link">Reset Demo</Link><div className="text-muted">Execution Id: {r.id}</div></div>
               <div>
                 <span className={`rounded px-2 py-0.5 text-[10px] font-bold ${r.status === "SUCCESS" ? "bg-[#d8f5e2] text-[#1a7f3c]" : "bg-[#fde8e8] text-[#c0262d]"}`}>
                   {r.status === "SUCCESS" ? "✔ SUCCESS" : "▲ FAILED"}
@@ -164,6 +170,7 @@ function Summary({ service }: { service: Service }) {
           ))}
         </div>
       </div>
+      {inst && <InstancesModal service={service} focus={inst.focus} onClose={() => setInst(null)} />}
       {detail !== null && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-[#2b2f3a]/75" onClick={() => setDetail(null)}>
           <div onClick={(e) => e.stopPropagation()} className="relative w-[860px] max-w-[92vw] rounded bg-white p-7">
@@ -171,7 +178,7 @@ function Summary({ service }: { service: Service }) {
             <h2 className="text-[22px] font-semibold">Update Summary</h2>
             <div className="mt-4 flex items-center justify-between">
               <div className="text-[16px]">Reset Demo <span className="ml-1 font-medium">#{detail}</span></div>
-              <button className="h-9 rounded bg-primary px-4 text-[14px] font-semibold text-white">View Execution Details</button>
+              <Link href={`/executions/${detail}`} className="grid h-9 place-items-center rounded bg-primary px-4 text-[14px] font-semibold text-white">View Execution Details</Link>
             </div>
             {appSvc && (
               <div className="mt-5 rounded border border-border px-5 py-4 text-[14px]">
@@ -265,18 +272,6 @@ function Metrics({ service }: { service: Service }) {
 }
 
 /* ---------------- Migration state (DBOps) ---------------- */
-
-type CsState = "deployed" | "tag" | "failed" | "none" | "rolled";
-const hash = (str: string) => [...str].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-const stateOf = (cs: string, inst: string): CsState => (["deployed", "deployed", "tag", "deployed", "failed", "none", "rolled"] as CsState[])[hash(cs + inst) % 7];
-
-const stateMeta: Record<CsState, { label: string; node: React.ReactNode }> = {
-  deployed: { label: "Successfully Deployed", node: <span className="inline-grid size-4 place-items-center rounded-full bg-[#2e9e4f] text-[10px] leading-none text-white">✓</span> },
-  tag: { label: "Deployed with tag", node: <span className="inline-grid size-4 place-items-center rounded-full bg-[#2e9e4f] text-[9px] leading-none text-white ring-2 ring-[#bfe6c9]">⌖</span> },
-  failed: { label: "Deployment Failed", node: <span className="text-[14px] leading-none text-[#d9382c]">▲</span> },
-  none: { label: "Not Deployed", node: <span className="text-muted">–</span> },
-  rolled: { label: "Rolled Back", node: <span className="text-[14px] leading-none text-[#4a4c63]">↺</span> },
-};
 
 function Pager({ page, pages, onPage, total, size }: { page: number; pages: number; onPage: (p: number) => void; total: number; size: number }) {
   const from = total === 0 ? 0 : page * size + 1;
@@ -450,12 +445,53 @@ function AppConfig({ service }: { service: Service }) {
   );
 }
 
+/* ---------------- First-time configuration ---------------- */
+
+function FirstConfig({ service }: { service: Service }) {
+  const { upsert } = useServices();
+  const [dt, setDt] = useState<"Kubernetes" | "Schema" | "AI Service" | null>(null);
+  const types = [
+    { k: "Kubernetes" as const, label: "Kubernetes", icon: <TypeIcon type="Kubernetes" className="size-8" /> },
+    { k: "Schema" as const, label: "Schema", icon: <TypeIcon type="DBOps Service" className="size-8" /> },
+    { k: "AI Service" as const, label: "AI Service", icon: <TypeIcon type="AI Service" className="size-8" /> },
+  ];
+  return (
+    <div>
+      <div className="max-w-[940px] p-5">
+        <h2 className="mb-3 text-[16px] font-semibold">About the Service</h2>
+        <Card title="Name">
+          <div className="text-[14px] font-medium">{service.name} <span className="ml-3 text-[12px] text-muted">Id: {service.id}</span></div>
+          <div className="mt-2 text-[12px] text-muted">{service.source === "inline" ? "Inline — stored in Harness" : "Remote — stored in your Git repository"}</div>
+        </Card>
+        <h2 className="mb-3 mt-6 text-[16px] font-semibold">Service Definition</h2>
+        <Card title="Deployment Type">
+          <p className="mb-4 text-[12px] text-muted">First-time setup: choose how this service is deployed. Pick <b>Schema</b> for a database change log.</p>
+          <div className="flex gap-4">
+            {types.map((t) => (
+              <button key={t.k} onClick={() => setDt(t.k)} className="text-center">
+                <span className={`grid size-[70px] place-items-center rounded border bg-white shadow-sm ${dt === t.k ? "border-primary ring-2 ring-primary/30" : "border-border"}`}>{t.icon}</span>
+                <span className="mt-2 block text-[13px]">{t.label}</span>
+              </button>
+            ))}
+          </div>
+          {dt && dt !== "Schema" && (
+            <button onClick={() => upsert({ ...service, type: dt === "AI Service" ? "AI Service" : "Kubernetes", configured: true, modifiedAt: Date.now() })} className="mt-5 h-9 rounded bg-primary px-4 text-[14px] font-semibold text-white">Save</button>
+          )}
+        </Card>
+      </div>
+      {dt === "Schema" && <DbConfig key="first-db" first service={{ ...service, type: "DBOps Service" }} />}
+    </div>
+  );
+}
+
 /* ---------------- Configuration: DBOps (schema) service ---------------- */
 
-function DbConfig({ service }: { service: Service }) {
+function DbConfig({ service: stored, first }: { service: Service; first?: boolean }) {
+  const service = { ...stored, changelogs: stored.changelogs.length ? stored.changelogs : [""] };
   const { services, upsert } = useServices();
   const [draft, setDraft] = useState<Service>(service);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(service);
+  const ready = !first || (draft.gitConnector.trim() !== "" && (draft.changelogs[0] ?? "").trim() !== "");
+  const dirty = (first || JSON.stringify(draft) !== JSON.stringify(service)) && ready;
   const set = <K extends keyof Service>(k: K, v: Service[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const apps = services.filter((s) => s.type !== "DBOps Service");
   const setLogs = (l: string[]) => setDraft((d) => ({ ...d, changelogs: l, schemaFile: l[0] ?? "" }));
@@ -463,16 +499,18 @@ function DbConfig({ service }: { service: Service }) {
   return (
     <div className="relative">
       <div className="sticky top-[41px] z-10 flex justify-end gap-2 border-b border-border/40 bg-white/90 px-5 py-2">
-        <button disabled={!dirty} onClick={() => upsert({ ...draft, modifiedAt: Date.now() })} className="h-8 rounded bg-primary px-4 text-[13px] font-semibold text-white disabled:opacity-50">Save</button>
-        <button disabled={!dirty} onClick={() => setDraft(service)} className="h-8 rounded border border-border bg-white px-4 text-[13px] font-semibold text-[#4a4c63] disabled:opacity-50">Discard</button>
+        <button disabled={!dirty} onClick={() => upsert({ ...draft, changelogs: draft.changelogs.filter((c) => c.trim()), configured: true, modifiedAt: Date.now() })} className="h-8 rounded bg-primary px-4 text-[13px] font-semibold text-white disabled:opacity-50">{first ? "Save & Finish" : "Save"}</button>
+        <button disabled={!dirty || !!first} onClick={() => setDraft(service)} className="h-8 rounded border border-border bg-white px-4 text-[13px] font-semibold text-[#4a4c63] disabled:opacity-50">Discard</button>
       </div>
       <div className="max-w-[940px] p-5">
-        <h2 className="mb-3 text-[16px] font-semibold">Service Definition</h2>
+        {!first && <h2 className="mb-3 text-[16px] font-semibold">Service Definition</h2>}
         <div className="flex flex-col gap-3">
-          <Card title="Deployment Type">
-            <div className="grid size-[58px] place-items-center rounded border border-primary bg-[#eaf3fd]"><TypeIcon type={service.type} className="size-8" /></div>
-            <div className="mt-1 text-[11px]">Schema</div>
-          </Card>
+          {!first && (
+            <Card title="Deployment Type">
+              <div className="grid size-[58px] place-items-center rounded border border-primary bg-[#eaf3fd]"><TypeIcon type={service.type} className="size-8" /></div>
+              <div className="mt-1 text-[11px]">Schema</div>
+            </Card>
+          )}
 
           <Card title="Migration Type">
             <div className="flex gap-3">
@@ -508,15 +546,17 @@ function DbConfig({ service }: { service: Service }) {
             <ContextPicker value={draft.changeContext} onChange={(v) => set("changeContext", v)} />
           </Card>
 
-          <Card title="Associated Application Service">
+          <Card title="Application Dependency">
             <select className={inputCls} value={draft.associatedService} onChange={(e) => set("associatedService", e.target.value)}>
-              <option value="">- Select -</option>
+              <option value="">No application (standalone schema)</option>
               {apps.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
-            <label className="mt-3 flex items-center gap-2 text-[13px]">
-              <input type="checkbox" checked={draft.hardDependency} onChange={(e) => set("hardDependency", e.target.checked)} />
-              Hard dependency (schema steps are required and cannot be skipped in the application pipeline)
-            </label>
+            {draft.associatedService && (
+              <div className="mt-3 flex flex-col gap-2 text-[13px]">
+                <label className="flex items-start gap-2"><input type="radio" className="mt-0.5" checked={draft.hardDependency} onChange={() => set("hardDependency", true)} /><span><b>Required</b> — the app cannot deploy without this schema; the DB step is mandatory in the pipeline.</span></label>
+                <label className="flex items-start gap-2"><input type="radio" className="mt-0.5" checked={!draft.hardDependency} onChange={() => set("hardDependency", false)} /><span><b>Optional</b> — preselected in the pipeline but can be skipped.</span></label>
+              </div>
+            )}
           </Card>
 
           <Card title="Target Infrastructure">

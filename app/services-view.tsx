@@ -21,7 +21,14 @@ export default function ServicesView() {
   const save = (data: ServiceInput, existing?: Service) => {
     const t = Date.now();
     if (existing) upsert({ ...existing, ...data, modifiedAt: t });
-    else upsert({ ...data, id: uniqueId(data.name), createdAt: t, modifiedAt: t });
+    else {
+      const id = uniqueId(data.name);
+      upsert({ ...data, id, createdAt: t, modifiedAt: t });
+      setModal(null);
+      // New services open straight into first-time configuration (Service Definition)
+      router.push(`/services/${id}`);
+      return;
+    }
     setModal(null);
   };
 
@@ -194,14 +201,15 @@ function ServiceModal({
   const readOnly = viewMode === "view";
   const [mode, setMode] = useState<"inline" | "remote">(service?.source ?? "inline");
   const [name, setName] = useState(service?.name ?? "");
-  const [type, setType] = useState<ServiceType>(service?.type ?? "AI Service");
+  const [type, setType] = useState<ServiceType>(service?.type ?? "Kubernetes");
   const [description] = useState(service?.description ?? "");
   const [gitConnector, setGitConnector] = useState(service?.gitConnector ?? "");
   const [repo, setRepo] = useState(service?.repo ?? "");
   const [schemaFile, setSchemaFile] = useState(service?.schemaFile ?? "");
   const [migrationType, setMigrationType] = useState<MigrationType>(service?.migrationType ?? "Liquibase");
   const [associated, setAssociated] = useState(service?.associatedService ?? "");
-  const isDb = type === "DBOps Service";
+  const isAdd = viewMode === "add";
+  const isDb = !isAdd && type === "DBOps Service";
   const valid = name.trim() && (!isDb || (gitConnector.trim() && schemaFile.trim()));
   const title = viewMode === "add" ? "Add Service" : viewMode === "edit" ? "Edit Service" : "Service Details";
 
@@ -238,8 +246,8 @@ function ServiceModal({
         </div>
         <div className="ml-1 mt-5 w-[731px] border-t border-border" />
 
-        <div className="mt-6 text-[14px] font-semibold text-[#0b0b0d]">Select the type of service</div>
-        <div className="mt-3 flex gap-[21px]">
+        {!isAdd && <div className="mt-6 text-[14px] font-semibold text-[#0b0b0d]">Select the type of service</div>}
+        <div className={`mt-3 flex gap-[21px] ${isAdd ? "hidden" : ""}`}>
           {(["AI Service", "DBOps Service"] as const).map((t) => {
             const sel = type === t;
             return (
@@ -341,11 +349,12 @@ function ServiceModal({
                   changeContext: service?.changeContext ?? "",
                   associatedService: isDb ? associated : "",
                   hardDependency: service?.hardDependency ?? false,
+                  configured: service?.configured ?? !isAdd,
                 })
               }
               className="h-9 rounded bg-primary px-4 text-[14px] font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Save
+              {isAdd ? "Save & Configure" : "Save"}
             </button>
           )}
           <button onClick={onClose} className="h-9 rounded bg-[#f3f3fa] px-4 text-[14px] font-semibold text-[#4a4c63]">{readOnly ? "Close" : "Cancel"}</button>

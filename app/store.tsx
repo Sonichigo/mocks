@@ -28,6 +28,7 @@ export type Service = {
   description: string;
   type: ServiceType;
   source: "inline" | "remote";
+  configured: boolean; // false until the first-time Service Definition (deployment type) is saved
   createdAt: number;
   modifiedAt: number;
   // DBOps service: deployment type is always "Schema"; the change log is its manifest
@@ -57,6 +58,7 @@ const blank = {
   associatedService: "",
   hardDependency: false,
   manifestId: "changelog",
+  configured: true,
 };
 
 const seed: Service[] = [
@@ -116,7 +118,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (raw) setServices((JSON.parse(raw) as Service[]).map((x) => ({ ...x, changelogs: x.changelogs ?? (x.schemaFile ? [x.schemaFile] : []) })));
+      if (raw) setServices((JSON.parse(raw) as Service[]).map((x) => ({ ...blank, ...x, changelogs: x.changelogs ?? (x.schemaFile ? [x.schemaFile] : []), configured: x.configured ?? true })));
       const er = localStorage.getItem(EKEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (er) setEnvironments(JSON.parse(er));

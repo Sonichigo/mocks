@@ -17,7 +17,7 @@ const nav = [
 function Item({ label, icon, active, info, chevron }: { label: string; icon: string; active?: boolean; info?: boolean; chevron?: boolean }) {
   return (
     <Link
-      href={label === "Services" ? "/" : label === "Pipelines" ? "/pipelines" : label === "Environments" ? "/environments" : "#"}
+      href={label === "Services" ? "/" : label === "Pipelines" ? "/pipelines" : label === "Environments" ? "/environments" : label === "Executions" ? "/executions" : "#"}
       className={`flex h-[40px] items-center gap-3 rounded px-3 text-[14px] ${
         active ? "bg-sidebar-active text-[#3fa0f5]" : "text-sidebar-text hover:bg-sidebar-active/60"
       }`}
