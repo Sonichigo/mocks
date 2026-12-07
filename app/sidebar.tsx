@@ -62,6 +62,7 @@ export default function Sidebar({ active = "Services" }: { active?: string }) {
       </nav>
 
       <div className="mx-[18px] mt-5 border-t border-white/15 pt-4">
+        <Link href="/dbops" className="flex h-[40px] items-center gap-3 rounded px-3 text-[14px] text-sidebar-text hover:bg-sidebar-active/60"><Icon>{icons.database}</Icon>Database DevOps</Link>
         <Item label="Project Settings" icon="gear" chevron />
       </div>
       <div className="mx-[18px] mt-4 border-t border-white/15 pt-4">

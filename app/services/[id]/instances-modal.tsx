@@ -8,10 +8,10 @@ import { Icon, icons } from "../../icons";
 import { useDbInstances, useServices, type Service } from "../../store";
 
 type Plan = { name: string; kind: string; from: string; to: string };
-const tagOf = (ref?: string) => ref || "v1.0.1";
+const tagOf = (i?: { lastTag?: string; ref?: string }) => i?.lastTag || (i?.ref && /^v?\d/.test(i.ref) ? i.ref : "v1.0.1");
 const prevTag = (t: string) => {
   const m = t.match(/^(v?)(\d+)\.(\d+)\.(\d+)$/);
-  return m ? (+m[4] > 0 ? `${m[1]}${m[2]}.${m[3]}.${+m[4] - 1}` : +m[3] > 0 ? `${m[1]}${m[2]}.${+m[3] - 1}.0` : `${m[1]}${m[2]}.0.0`) : "previous";
+  return m ? (+m[4] > 0 ? `${m[1]}${m[2]}.${m[3]}.${+m[4] - 1}` : +m[3] > 0 ? `${m[1]}${m[2]}.${+m[3] - 1}.0` : "initial state") : "previous";
 };
 
 type Row = { key: string; env: string; type: string; infra: string; artifact: string; chart: string; count: number };
@@ -55,9 +55,9 @@ export function RollbackDialog({ service, dbSvc, scope, plan, onClose, onConfirm
 /** "N Instances" popup: deployment table (same structure for app and DB infra) + instance details. */
 export default function InstancesModal({ service, focus, onClose }: { service: Service; focus?: string; onClose: () => void }) {
   const { services, environments } = useServices();
-  const dbInstances = useDbInstances();
   const isDb = service.type === "DBOps Service";
   const dbSvc = isDb ? service : services.find((x) => x.type === "DBOps Service" && x.associatedService === service.id);
+  const dbInstances = useDbInstances(isDb ? service.id : services.find((x) => x.type === "DBOps Service" && x.associatedService === service.id)?.id);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(focus ?? null);
   const appSvc = isDb ? services.find((x) => x.id === service.associatedService) : service;
@@ -84,7 +84,7 @@ export default function InstancesModal({ service, focus, onClose }: { service: S
   const row = rows.find((r) => r.key === sel) ?? rows[0];
   const env = environments.find((e) => e.id === row?.key);
   const dbs = dbInstances.filter((i) => i.envId === row?.key);
-  const dbTag = tagOf(dbs[0]?.ref);
+  const dbTag = tagOf(dbs[0]);
   const plan: Plan[] = [
     ...(appSvc ? [{ name: appSvc.name, kind: "Application · release", from: "current", to: "previous" }] : []),
     ...(dbSvc ? [{ name: `${dbSvc.name} on ${dbs[0]?.name ?? "DB instance"}`, kind: "Schema · Release Name (DB instance tag)", from: dbTag, to: prevTag(dbTag) }] : []),
@@ -139,7 +139,7 @@ export default function InstancesModal({ service, focus, onClose }: { service: S
                           <div className="font-semibold">DB Instance Details</div>
                           <dl className="mt-2 grid grid-cols-[110px_1fr] gap-y-1"><dt className="text-muted">DB Instance:</dt><dd>{i.name}</dd><dt className="text-muted">Schema File:</dt><dd>{service.schemaFile || "-"}</dd></dl>
                           <div className="mt-4 font-semibold">Infrastructure</div>
-                          <dl className="mt-2 grid grid-cols-[110px_1fr] gap-y-1"><dt className="text-muted">Connector:</dt><dd>{i.connector}</dd><dt className="text-muted">Context:</dt><dd>{i.context || "-"}</dd><dt className="text-muted">Releasename:</dt><dd>{tagOf(i.ref)} <span className="text-muted">(DB instance tag)</span></dd></dl>
+                          <dl className="mt-2 grid grid-cols-[110px_1fr] gap-y-1"><dt className="text-muted">Connector:</dt><dd>{i.connector}</dd><dt className="text-muted">Context:</dt><dd>{i.context || "-"}</dd><dt className="text-muted">Releasename:</dt><dd>{tagOf(i)} <span className="text-muted">(DB instance tag)</span></dd></dl>
                           <div className="mt-4 font-semibold">Changesets</div>
                           <table className="mt-2 w-full border-collapse text-[12px]">
                             <thead><tr className="text-left text-[11px] uppercase"><th className="border border-border/50 px-2 py-1.5">Changeset</th><th className="border border-border/50 px-2 py-1.5">Instance</th><th className="border border-border/50 px-2 py-1.5">State</th><th className="border border-border/50 px-2 py-1.5">Rollback</th></tr></thead>

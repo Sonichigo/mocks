@@ -75,7 +75,7 @@ export default function PipelineStudio({ id }: { id: string }) {
   const deployDb = hard ? true : multiSvc && deployDbRaw;
   const env = environments.find((e) => e.id === envId) ?? environments[0];
   const k8sInfras = env?.infras.filter((i) => i.kind === "Kubernetes") ?? [];
-  const dbInfras = env?.infras.filter((i) => i.kind === "DB Instance") ?? [];
+  const dbInfras = env?.infras.filter((i) => i.kind === "DB Instance" && (!i.schemaId || i.schemaId === dbService?.id)) ?? [];
   const k8s = k8sInfras.find((i) => i.id === k8sId) ?? k8sInfras[0];
   const multiInfra = hard ? true : multiRaw;
   // Defaults: the app's Kubernetes infra plus, when a DB service is deployed, the env's DB Instance (auto-added by the mapping).

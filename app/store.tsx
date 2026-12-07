@@ -18,6 +18,10 @@ export type Infra = {
   ref: string;
   context: string;
   properties: { key: string; value: string }[];
+  // DB Instance only (DBOps module view of the same entity)
+  schemaId?: string; // owning DB Schema (= DBOps service id); unset = shared by all schemas
+  lastTag?: string; // last tag applied by a deployment; used as Release Name in CD
+  updatedAt?: number;
 };
 
 export type Environment = { id: string; name: string; type: "Production" | "Pre-Production"; infras: Infra[] };
@@ -41,6 +45,12 @@ export type Service = {
   changeContext: string;
   associatedService: string; // id of the application service
   hardDependency: boolean;
+  // DBOps module fields (DB Schema edit form)
+  connectType: "Connector" | "Harness Code" | "Custom Shell";
+  usePercona: boolean;
+  primaryInstance: string; // Infra id of the primary DB instance
+  cpuLimit: string;
+  memoryLimit: string;
 };
 
 export type ServiceInput = Omit<Service, "id" | "createdAt" | "modifiedAt">;
@@ -59,9 +69,16 @@ const blank = {
   hardDependency: false,
   manifestId: "changelog",
   configured: true,
+  connectType: "Connector" as Service["connectType"],
+  usePercona: false,
+  primaryInstance: "",
+  cpuLimit: "",
+  memoryLimit: "",
 };
 
 const seed: Service[] = [
+  { ...blank, name: "book-keeper", id: "bookkeeper", description: "", type: "DBOps Service", source: "inline", gitConnector: "inventory", repo: "inventory", schemaFile: "database/changelog-master.yaml", changelogs: ["database/changelog-master.yaml"], associatedService: "deploy", hardDependency: true, primaryInstance: "goodinstance", createdAt: BASE - 40 * DAY, modifiedAt: BASE - 21 * DAY },
+  { ...blank, name: "productcatelog", id: "productcatelog", description: "", type: "DBOps Service", source: "inline", gitConnector: "inventory", repo: "catalog", schemaFile: "database/changelog-master.yaml", changelogs: ["database/changelog-master.yaml"], createdAt: BASE - 80 * DAY, modifiedAt: BASE - 60 * DAY },
   { ...blank, name: "deploy app", id: "deploy_app", description: "", type: "Kubernetes", source: "inline", createdAt: BASE - 256 * DAY, modifiedAt: BASE - 3 * DAY },
   { ...blank, name: "deploy", id: "deploy", description: "", type: "Kubernetes", source: "inline", createdAt: BASE - 260 * DAY, modifiedAt: BASE - 4 * DAY },
   { ...blank, name: "DB", id: "dcsf", description: "", type: "Kubernetes", source: "inline", createdAt: BASE - 270 * DAY, modifiedAt: BASE - 5 * DAY },
@@ -81,6 +98,8 @@ const seedEnvs: Environment[] = [
     type: "Production",
     infras: [
       { id: "DemoGKE", name: "Demo-GKE", kind: "Kubernetes", connector: "gke_connector", namespace: "default", refType: "Git Branch", ref: "", context: "", properties: [] },
+      { id: "goodinstance", name: "good-instance", kind: "DB Instance", connector: "Postgres", namespace: "", refType: "Git Branch", ref: "main", context: "good", properties: [], schemaId: "bookkeeper", lastTag: "v1.0.0", updatedAt: BASE - 8 * DAY },
+      { id: "badinstance", name: "bad-instance", kind: "DB Instance", connector: "Postgres", namespace: "", refType: "Git Branch", ref: "main", context: "bad", properties: [], schemaId: "bookkeeper", lastTag: "v1.0.1", updatedAt: BASE - 8 * DAY },
     ],
   },
 ];
@@ -104,8 +123,8 @@ type Store = {
 };
 
 const Ctx = createContext<Store | null>(null);
-const KEY = "mock-services-v3";
-const EKEY = "mock-envs-v1";
+const KEY = "mock-services-v4";
+const EKEY = "mock-envs-v2";
 const PKEY = "mock-pipelines-v1";
 
 export function ServicesProvider({ children }: { children: ReactNode }) {
@@ -199,7 +218,7 @@ export function useServices() {
 }
 
 /** All DB Instance infrastructure across environments. */
-export function useDbInstances(): DbInstanceRef[] {
+export function useDbInstances(schemaId?: string): DbInstanceRef[] {
   const { environments } = useServices();
-  return environments.flatMap((e) => e.infras.filter((i) => i.kind === "DB Instance").map((i) => ({ ...i, envId: e.id, envName: e.name })));
+  return environments.flatMap((e) => e.infras.filter((i) => i.kind === "DB Instance" && (!schemaId || !i.schemaId || i.schemaId === schemaId)).map((i) => ({ ...i, envId: e.id, envName: e.name })));
 }

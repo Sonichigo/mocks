@@ -98,7 +98,7 @@ const runs = [
 function Summary({ service }: { service: Service }) {
   const isDb = service.type === "DBOps Service";
   const assoc = service.associatedService;
-  const instances = useDbInstances();
+  const instances = useDbInstances(isDb ? service.id : assoc);
   const { services, environments } = useServices();
   const [detail, setDetail] = useState<number | null>(null);
   const [inst, setInst] = useState<{ focus?: string } | null>(null);
@@ -207,7 +207,7 @@ const days = ["Nov 25", "Nov 26", "Nov 27", "Nov 28", "Nov 29", "Nov 30", "Dec 1
 
 function Metrics({ service }: { service: Service }) {
   const db = service.type === "DBOps Service";
-  const instances = useDbInstances();
+  const instances = useDbInstances(db ? service.id : undefined);
   const count = db ? instances.length : 2;
   if (db && instances.length === 0)
     return (
@@ -295,7 +295,7 @@ function DbMigration({ service }: { service: Service }) {
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string>("all"); // "all" or an instance id
   const [q, setQ] = useState("");
-  const instances = useDbInstances();
+  const instances = useDbInstances(service.id);
   const inst = instances.find((i) => `${i.envId}/${i.id}` === selected); // undefined => all instances
   const SIZE = 10;
 
@@ -489,6 +489,7 @@ function FirstConfig({ service }: { service: Service }) {
 function DbConfig({ service: stored, first }: { service: Service; first?: boolean }) {
   const service = { ...stored, changelogs: stored.changelogs.length ? stored.changelogs : [""] };
   const { services, upsert } = useServices();
+  const dbInst = useDbInstances(stored.id);
   const [draft, setDraft] = useState<Service>(service);
   const ready = !first || (draft.gitConnector.trim() !== "" && (draft.changelogs[0] ?? "").trim() !== "");
   const dirty = (first || JSON.stringify(draft) !== JSON.stringify(service)) && ready;
@@ -561,9 +562,15 @@ function DbConfig({ service: stored, first }: { service: Service; first?: boolea
 
           <Card title="Target Infrastructure">
             <p className="text-[13px] text-muted">
-              The target DB is not part of the service. It is chosen in the pipeline as <b>Infrastructure (kind: DB Instance)</b> under an Environment — the same way a Kubernetes service picks a cluster.{" "}
-              <Link href="/environments" className="font-semibold text-link">Manage in Environments</Link>
+              The target DB is not part of the service. It is chosen in the pipeline as <b>Infrastructure (kind: DB Instance)</b> under an Environment. The same instances are managed as DB Instances in Database DevOps.{" "}
+              <Link href="/environments" className="font-semibold text-link">Manage in Environments</Link> · <Link href={`/dbops/${stored.id}`} className="font-semibold text-link">Open in Database DevOps</Link>
             </p>
+            {dbInst.length > 0 && (
+              <table className="mt-3 w-full text-[12px]">
+                <thead><tr className="text-left text-[11px] uppercase"><th className="py-1">DB Instance</th><th>Environment</th><th>Release name (last tag)</th></tr></thead>
+                <tbody>{dbInst.map((i) => <tr key={`${i.envId}/${i.id}`} className="border-t border-border/50"><td className="py-1.5">{i.name}{stored.primaryInstance === i.id && <span className="ml-2 rounded bg-[#e3f5ee] px-1.5 py-0.5 text-[10px] font-semibold text-[#0b8a6a]">Primary</span>}</td><td>{i.envName}</td><td>{i.lastTag ?? "-"}</td></tr>)}</tbody>
+              </table>
+            )}
           </Card>
         </div>
       </div>
